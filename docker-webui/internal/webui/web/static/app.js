@@ -303,7 +303,7 @@ function initWorkspace() {
   showPage();
 
   function overrideRows() {
-    return $$('.override-row').map(row => ({ title: row.dataset.title ?? $('.override-title', row).value, count: $('.override-count', row).value }));
+    return $$('#class-counts .override-row').map(row => ({ title: row.dataset.title ?? $('.override-title', row).value, count: $('.override-count', row).value }));
   }
   function currentSettings() {
     const values = Object.fromEntries(Object.keys(settingLimits).map(key => [key, settingsForm.elements.namedItem(key).value]));
@@ -1550,36 +1550,64 @@ function initWorkspace() {
       const savedSignature = data => settingsSignature({ ...Object.fromEntries(Object.keys(settingLimits).map(key => [key, data[key]])), classLessonCounts: data.classLessonCounts });
       let signature = savedSignature(config);
       content.replaceChildren();
-      const form = element('form', 'fields');
-      const fields = element('div', 'fields two-columns');
-      for (const [key, [min, max]] of Object.entries(settingLimits)) {
-        const label = element('label', '', ({ lessonCount: 'Lessons per class', lessonPromptSafetyCap: 'Lesson prompt safety cap', errorsPer100Words: 'Errors per 100 words', answerDelayMinMs: 'Minimum answer delay (ms)', answerDelayMaxMs: 'Maximum answer delay (ms)', requestTimeoutSeconds: 'Request timeout (seconds)', maxRunSeconds: 'Maximum run duration (seconds)' })[key]);
+      const form = element('form', 'user-config');
+      const fields = element('div', 'user-config-fields');
+      const advanced = element('details', 'user-config-advanced');
+      const advancedFields = element('div', 'user-config-fields');
+      advanced.append(element('summary', '', 'Advanced settings'), advancedFields);
+      function numberField(key, title) {
+        const [min, max] = settingLimits[key];
+        const label = element('label', '', title);
         const input = element('input'); input.type = 'number'; input.name = key; input.min = min; input.max = max; input.step = '1'; input.required = true; input.value = config[key];
-        label.append(input); fields.append(label);
+        label.append(input);
+        return label;
       }
-      form.append(fields, element('h4', '', 'Class overrides'));
-      const overrides = element('div', 'fields');
+      fields.append(numberField('lessonCount', 'Lessons per class'), numberField('errorsPer100Words', 'Errors per 100 words'));
+      advancedFields.append(numberField('answerDelayMinMs', 'Minimum answer delay (ms)'), numberField('answerDelayMaxMs', 'Maximum answer delay (ms)'),
+        numberField('requestTimeoutSeconds', 'Request timeout (seconds)'), numberField('maxRunSeconds', 'Maximum run time (seconds)'),
+        numberField('lessonPromptSafetyCap', 'Max prompts per lesson'));
+
+      const classSection = element('section', 'user-config-classes');
+      const heading = element('div', 'user-config-heading');
+      const copy = element('div');
+      const hint = element('p', 'footnote');
+      const overrides = element('div', 'override-list');
+      const add = button('+ Add override', () => addOverride().focus(), 'button quiet');
+      function updateOverrides() {
+        hint.textContent = overrides.children.length ? 'Blank uses the default. 0 skips a class.' : 'No overrides. All classes use the default.';
+      }
       function addOverride(title = '', count = '') {
-        const row = element('div', 'fields two-columns');
+        const row = element('div', 'override-row manual');
         const name = element('label', '', 'Class title or group:ID');
-        const titleInput = element('input'); titleInput.type = 'text'; titleInput.value = title;
+        const titleInput = element('input'); titleInput.type = 'text'; titleInput.value = title; titleInput.placeholder = 'Exact class title';
         name.append(titleInput);
-        const amount = element('label', '', 'Lessons (blank = default)');
-        const countInput = element('input'); countInput.type = 'number'; countInput.min = '0'; countInput.max = '10000'; countInput.step = '1'; countInput.value = count;
+        const amount = element('label', '', 'Lessons');
+        const countInput = element('input'); countInput.type = 'number'; countInput.min = '0'; countInput.max = '10000'; countInput.step = '1'; countInput.value = count; countInput.placeholder = 'Auto';
         amount.append(countInput);
-        row.append(name, amount); overrides.append(row);
+        const remove = button('×', () => {
+          const next = row.nextElementSibling ?? row.previousElementSibling;
+          row.remove();
+          updateOverrides();
+          ($('input', next ?? overrides) ?? add).focus();
+        }, 'button quiet');
+        remove.setAttribute('aria-label', 'Remove class override');
+        row.append(name, amount, remove); overrides.append(row);
+        updateOverrides();
         return titleInput;
       }
       for (const [title, count] of Object.entries(config.classLessonCounts || {})) addOverride(title, count);
-      const add = button('Add class override', () => addOverride().focus());
-      const overrideActions = element('div', 'actions'); overrideActions.append(add);
-      form.append(overrides, element('p', 'footnote', 'Blank uses the default count. Zero skips the class.'), overrideActions);
+      updateOverrides();
+      copy.append(element('h3', '', 'Class overrides'), hint);
+      heading.append(copy, add);
+      classSection.append(heading, overrides);
+      form.append(fields, classSection, advanced);
       const payload = () => settingsPayload(Object.fromEntries(Object.keys(settingLimits).map(key => [key, form.elements.namedItem(key).value])),
         Array.from(overrides.children, row => { const [title, count] = $$('input', row); return { title: title.value, count: count.value }; }));
       const error = element('p', 'message error'); error.setAttribute('role', 'alert'); error.hidden = true;
-      const statusNode = element('p', 'footnote'); statusNode.setAttribute('role', 'status');
-      const save = element('button', 'button', 'Save config'); save.type = 'submit';
+      const statusNode = element('p', '', 'Runs use the saved config.'); statusNode.setAttribute('role', 'status');
+      const save = element('button', 'button tonal', 'Save config'); save.type = 'submit';
       const actions = element('div', 'actions');
+      const footer = element('div', 'panel-footer');
       async function submit(task) {
         busy = true;
         try { await withForm(form, error, task); }
@@ -1594,8 +1622,8 @@ function initWorkspace() {
           if (!Number.isSafeInteger(result?.id)) throw new Error('Could not confirm the run. Check activity before trying again.');
           statusNode.textContent = `Run accepted (ID: ${result.id}).`;
         });
-      });
-      actions.append(save, run); form.append(error, statusNode, actions); content.append(form);
+      }, 'button primary');
+      actions.append(save, run); footer.append(statusNode, actions); form.append(error, footer); content.append(form);
       form.addEventListener('submit', async event => {
         event.preventDefault(); if (busy || !form.reportValidity()) return;
         await submit(async () => {
