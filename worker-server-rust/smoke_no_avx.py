@@ -13,7 +13,8 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as listener:
     cert, key = (str(Path(tmp, name)) for name in ("cert.pem", "key.pem"))
     subprocess.run(
         ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-         "-subj", "/CN=localhost", "-keyout", key, "-out", cert],
+         "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+         "-keyout", key, "-out", cert],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -30,7 +31,8 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket() as listener:
                 with tls.wrap_socket(conn, server_side=True):
                     raise AssertionError("the worker trusted the self-signed certificate")
             except ssl.SSLError as exc:
-                assert exc.reason == "TLSV1_ALERT_UNKNOWN_CA", exc
+                # Different TLS stacks report an untrusted certificate with either alert.
+                assert exc.reason in {"TLSV1_ALERT_UNKNOWN_CA", "SSLV3_ALERT_CERTIFICATE_UNKNOWN"}, exc
 
     config = {"baseUrl": f"https://127.0.0.1:{listener.getsockname()[1]}",
               "requestTimeoutSeconds": 10,
