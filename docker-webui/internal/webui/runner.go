@@ -115,8 +115,8 @@ func (x *app) launchRun(userID int64, mode, id, source string, due *int64, lesso
 			x.workerMu.Unlock()
 		}
 	}()
-	var disabled bool
-	if err := x.db.QueryRow(`SELECT disabled FROM users WHERE id=?`, userID).Scan(&disabled); err != nil || disabled {
+	var unavailable bool
+	if err := x.db.QueryRow(`SELECT disabled OR pending FROM users WHERE id=?`, userID).Scan(&unavailable); err != nil || unavailable {
 		return 0, errors.New("This account is not available.")
 	}
 	s, err := x.loadSettings(userID)
@@ -188,7 +188,7 @@ func (x *app) launchRun(userID int64, mode, id, source string, due *int64, lesso
 		return 0, errRunStorage
 	}
 	result, err := x.db.Exec(`INSERT INTO runs(user_id,mode,class_id,source,status,created_at,scheduled_for)
-		SELECT id,?,?,?,'running',?,? FROM users WHERE id=? AND disabled=0`, mode, id, source, time.Now().Unix(), due, userID)
+		SELECT id,?,?,?,'running',?,? FROM users WHERE id=? AND disabled=0 AND pending=0`, mode, id, source, time.Now().Unix(), due, userID)
 	if err != nil {
 		cancel()
 		out.Close()
@@ -383,6 +383,17 @@ func (x *app) finishRun(id int64, status, summary string) {
 
 const runColumns = `id,user_id,mode,class_id,source,status,summary,created_at,finished_at,scheduled_for`
 
+func runStartStatus(err error) int {
+	switch {
+	case errors.Is(err, errWorkerBusy):
+		return http.StatusConflict
+	case errors.Is(err, errRunStorage):
+		return http.StatusInternalServerError
+	default:
+		return http.StatusBadRequest
+	}
+}
+
 func scanRun(row interface{ Scan(...any) error }) (RunRecord, error) {
 	var r RunRecord
 	err := row.Scan(&r.ID, &r.UserID, &r.Mode, &r.ClassID, &r.Source, &r.Status, &r.Summary, &r.CreatedAt, &r.FinishedAt, &r.ScheduledFor)
@@ -413,13 +424,7 @@ func (x *app) runsAPI(w http.ResponseWriter, r *http.Request) {
 			}
 			id, err := x.launchRun(u.ID, in.Mode, in.ClassID, "manual", nil, lessonCount)
 			if err != nil {
-				status := http.StatusBadRequest
-				if errors.Is(err, errWorkerBusy) {
-					status = http.StatusConflict
-				} else if errors.Is(err, errRunStorage) {
-					status = http.StatusInternalServerError
-				}
-				apiError(w, status, err.Error())
+				apiError(w, runStartStatus(err), err.Error())
 				return
 			}
 			run, err := scanRun(x.db.QueryRow(`SELECT `+runColumns+` FROM runs WHERE id=? AND user_id=?`, id, u.ID))

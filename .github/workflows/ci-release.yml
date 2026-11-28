@@ -144,7 +144,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          # Ubuntu 26.04's amd64v3 toolchain can emit AVX in the static worker.
+          - runner: ubuntu-24.04
             target: x86_64-unknown-linux-musl
             asset: lingosbot-worker-linux-x64
             elf-machine: Advanced Micro Devices X86-64
@@ -153,6 +154,9 @@ jobs:
             asset: lingosbot-worker-linux-arm64
             elf-machine: AArch64
     runs-on: ${{ matrix.runner }}
+    env:
+      CFLAGS_x86_64_unknown_linux_musl: -march=x86-64
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: -C target-cpu=x86-64
     defaults:
       run:
         shell: bash
@@ -200,6 +204,11 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$("$BINARY" --version)" = "lingosbot ${GITHUB_REF_NAME#v}"
           fi
+      - name: Exercise HTTPS on AMD64 without AVX
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          sudo apt-get install -y qemu-user
+          python3 smoke_no_avx.py target/x86_64-unknown-linux-musl/release/lingosbot
       - name: Package binary and checksum
         env:
           TARGET: ${{ matrix.target }}

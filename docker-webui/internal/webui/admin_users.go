@@ -33,6 +33,56 @@ func (x *app) listAdminUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"users": users, "telemetry_enabled": x.telemetryEnabled})
 }
 
+func (x *app) adminConfigTarget(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	actor, ok := x.apiUser(w, r)
+	if !ok {
+		return 0, false
+	}
+	if !actor.Admin || !x.telemetryEnabled {
+		apiError(w, http.StatusForbidden, "Admin lesson management is not available.")
+		return 0, false
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		apiError(w, http.StatusNotFound, "active user not found")
+		return 0, false
+	}
+	var active bool
+	err = x.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND disabled=0 AND pending=0)`, id).Scan(&active)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "storage error")
+		return 0, false
+	}
+	if !active {
+		apiError(w, http.StatusNotFound, "active user not found")
+		return 0, false
+	}
+	return id, true
+}
+
+func (x *app) adminUserSettingsAPI(w http.ResponseWriter, r *http.Request) {
+	if id, ok := x.adminConfigTarget(w, r); ok {
+		x.userSettingsAPI(w, r, id)
+	}
+}
+
+func (x *app) adminUserRunAPI(w http.ResponseWriter, r *http.Request) {
+	id, ok := x.adminConfigTarget(w, r)
+	if !ok {
+		return
+	}
+	if r.ContentLength != 0 {
+		apiError(w, http.StatusBadRequest, "This action only uses the saved lesson config.")
+		return
+	}
+	runID, err := x.startRun(id, "run", "", "admin")
+	if err != nil {
+		apiError(w, runStartStatus(err), err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]int64{"id": runID})
+}
+
 type adminLesson struct {
 	Class string `json:"class_title"`
 	Index int64  `json:"lesson"`

@@ -185,6 +185,8 @@ func (x *app) routes() http.Handler {
 	mux.HandleFunc("/api/admin/users", x.adminUsersAPI)
 	mux.HandleFunc("/api/admin/users/", x.adminUsersAPI)
 	mux.HandleFunc("GET /api/admin/users/{id}/telemetry", x.adminUserTelemetryAPI)
+	mux.HandleFunc("/api/admin/users/{id}/settings", x.adminUserSettingsAPI)
+	mux.HandleFunc("POST /api/admin/users/{id}/runs", x.adminUserRunAPI)
 	mux.HandleFunc("/api/admin/registration", x.registrationAPI)
 	mux.HandleFunc("/api/admin/registration/requests", x.registrationRequestsAPI)
 	mux.HandleFunc("/api/admin/telegram", x.adminTelegramAPI)
