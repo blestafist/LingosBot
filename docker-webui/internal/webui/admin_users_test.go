@@ -4,10 +4,83 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestAdminSavedConfigAndRun(t *testing.T) {
+	x := integrationApp(t)
+	x.telemetryEnabled = true
+	member := authTestUser(t, x, "student@example.com", false)
+	admin, csrf := authTestSession(t, x, 1)
+	student, studentCSRF := authTestSession(t, x, member)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/admin/users/{id}/settings", x.adminUserSettingsAPI)
+	mux.HandleFunc("POST /api/admin/users/{id}/runs", x.adminUserRunAPI)
+	path := fmt.Sprintf("/api/admin/users/%d", member)
+	check := func(method, path, body, token, csrf string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		w := authTestRequest(mux.ServeHTTP, method, path, body, token, csrf)
+		if w.Code != status {
+			t.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, status)
+		}
+		return w
+	}
+	check("GET", path+"/settings", "", "", "", 401)
+	check("GET", path+"/settings", "", student, studentCSRF, 403)
+	check("POST", path+"/runs", "", student, studentCSRF, 403)
+	check("PUT", path+"/settings", `{}`, admin, "", 403)
+	check("POST", path+"/runs", "", admin, "", 403)
+	x.telemetryEnabled = false
+	check("GET", path+"/settings", "", admin, csrf, 403)
+	check("POST", path+"/runs", "", admin, csrf, 403)
+	x.telemetryEnabled = true
+	check("PUT", path+"/settings", `{"baseUrl":"https://other.example"}`, admin, csrf, 400)
+	check("POST", path+"/runs", `{"lesson_count":3}`, admin, csrf, 400)
+	check("PUT", path+"/settings", `{"lessonCount":5,"classLessonCounts":{"group:5":0}}`, admin, csrf, 200)
+	plan, err := x.loadSettings(member)
+	if err != nil || plan.LessonCount != 5 || len(plan.ClassLessonCounts) != 1 || plan.ClassLessonCounts["group:5"] != 0 {
+		t.Fatalf("saved plan: %+v, %v", plan, err)
+	}
+	check("POST", path+"/runs", "", admin, csrf, 400) // No stored Lingos credentials yet.
+	w := authTestRequest(x.credentialsAPI, "PUT", "/api/credentials", `{"email":"worker@example.com","password":"synthetic-secret"}`, student, studentCSRF)
+	if w.Code != 200 {
+		t.Fatalf("save synthetic credentials: %d %s", w.Code, w.Body)
+	}
+	x.worker = filepath.Join(t.TempDir(), "worker")
+	if err := os.WriteFile(x.worker, []byte(`#!/bin/sh
+config=$(cat)
+case "$config" in *'"email":"worker@example.com"'*'"lessonCount":5'*) ;;
+*) exit 1;; esac
+printf '%s\n' '{"type":"result","success":true,"lessons_completed":1}'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	x.workerMu.Lock()
+	check("POST", path+"/runs", "", admin, csrf, 409)
+	x.workerMu.Unlock()
+	w = check("POST", path+"/runs", "", admin, csrf, 201)
+	var response struct{ ID int64 }
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.ID <= 0 || strings.Contains(w.Body.String(), "synthetic-secret") {
+		t.Fatalf("run response: %s", w.Body)
+	}
+	x.workers.Wait()
+	run, err := scanRun(x.db.QueryRow(`SELECT `+runColumns+` FROM runs WHERE id=?`, response.ID))
+	if err != nil || run.UserID != member || run.Source != "admin" || run.Status != "completed" || run.ScheduledFor != nil {
+		t.Fatalf("saved run: %+v, %v", run, err)
+	}
+	for _, state := range []string{"disabled=1", "disabled=1,pending=1"} {
+		if _, err := x.db.Exec(`UPDATE users SET `+state+` WHERE id=?`, member); err != nil {
+			t.Fatal(err)
+		}
+		check("GET", path+"/settings", "", admin, csrf, 404)
+		check("POST", path+"/runs", "", admin, csrf, 404)
+	}
+}
 
 func TestAdminUserTelemetry(t *testing.T) {
 	x := integrationApp(t)

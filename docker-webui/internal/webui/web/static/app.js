@@ -165,6 +165,7 @@ function initWorkspace() {
   const telegramPanel = $('#telegram-panel');
   const telegramRegistration = $('#telegram-registration-notifications');
   const runLabels = { run: 'Lessons', classes: 'Class sync', scrape: 'Word collection', scrape_all: 'Word collection' };
+  const runSourceLabel = run => ({ schedule: ' · scheduled', admin: ' · started by an administrator' })[run.source] || '';
   const statusLabels = { running: 'Running', completed: 'Completed', failed: 'Failed', cancelled: 'Stopped', interrupted: 'Interrupted' };
 
   async function api(path, { method = 'GET', body, signal, download = false } = {}) {
@@ -506,7 +507,7 @@ function initWorkspace() {
       }
       status($('#latest-run-status'), statusLabels[run.status] || run.status, run.status === 'completed' ? 'good' : ['failed', 'interrupted'].includes(run.status) ? 'bad' : '');
       const report = lessonReport(run, data.result, state.classes);
-      container.append(element('p', 'muted', `${dateLabel(run.finished_at || run.created_at)}${run.source === 'schedule' ? ' · scheduled' : ''}`));
+      container.append(element('p', 'muted', `${dateLabel(run.finished_at || run.created_at)}${runSourceLabel(run)}`));
       const metrics = element('dl', 'result-metrics');
       for (const metric of report.metrics) {
         const row = element('div'); row.append(element('dt', '', metric.label), element('dd', '', metric.value)); metrics.append(row);
@@ -555,7 +556,7 @@ function initWorkspace() {
       const control = button('', () => selectRun(run), 'history-item');
       control.dataset.runId = String(run.id);
       control.setAttribute('aria-pressed', String(String(run.id) === String(state.selectedRun?.id)));
-      const title = element('strong', '', `${runLabels[run.mode] || 'Run'}${run.source === 'schedule' ? ' · scheduled' : ''}`);
+      const title = element('strong', '', `${runLabels[run.mode] || 'Run'}${runSourceLabel(run)}`);
       const badge = element('span');
       status(badge, statusLabels[run.status] || run.status, run.status === 'running' ? 'running' : run.status === 'completed' ? 'good' : ['failed', 'interrupted'].includes(run.status) ? 'bad' : '');
       control.append(title, badge, element('small', '', dateLabel(run.created_at)));
@@ -686,7 +687,7 @@ function initWorkspace() {
     status($('#run-status'), statusLabels[run.status] || run.status, run.status === 'running' ? 'running' : run.status === 'completed' ? 'good' : ['failed', 'interrupted'].includes(run.status) ? 'bad' : '');
     const kind = runLabels[run.mode] || 'Run';
     const summary = typeof run.summary === 'string' ? run.summary : '';
-    $('#run-meta').textContent = `${kind} · ${dateLabel(run.created_at)}${run.finished_at ? ` · finished ${dateLabel(run.finished_at)}` : ''}${run.source === 'schedule' ? ' · scheduled' : ''}`;
+    $('#run-meta').textContent = `${kind} · ${dateLabel(run.created_at)}${run.finished_at ? ` · finished ${dateLabel(run.finished_at)}` : ''}${runSourceLabel(run)}`;
     if (run.status !== 'running') $('#run-title').textContent = summary || `${kind} ${statusLabels[run.status]?.toLowerCase() || run.status}.`;
     $('#cancel-run').hidden = run.status !== 'running';
     renderProgress();
@@ -1539,6 +1540,83 @@ function initWorkspace() {
     }
     if (plan?.unmatchedOverrides) panel.append(element('p', 'footnote', `Saved overrides not shown: ${plan.unmatchedOverrides}. Only overrides matched to synced classes are listed.`));
   }
+  function userDefaultConfig(user) {
+    const details = element('details', 'user-activity');
+    const content = element('div', 'user-activity-content');
+    details.append(element('summary', '', 'Default config & run'), content);
+    let loaded = false, busy = false, loading = false;
+    const endpoint = `/api/admin/users/${encodeURIComponent(user.id)}`;
+    function render(config) {
+      const savedSignature = data => settingsSignature({ ...Object.fromEntries(Object.keys(settingLimits).map(key => [key, data[key]])), classLessonCounts: data.classLessonCounts });
+      let signature = savedSignature(config);
+      content.replaceChildren();
+      const form = element('form', 'fields');
+      const fields = element('div', 'fields two-columns');
+      for (const [key, [min, max]] of Object.entries(settingLimits)) {
+        const label = element('label', '', ({ lessonCount: 'Lessons per class', lessonPromptSafetyCap: 'Lesson prompt safety cap', errorsPer100Words: 'Errors per 100 words', answerDelayMinMs: 'Minimum answer delay (ms)', answerDelayMaxMs: 'Maximum answer delay (ms)', requestTimeoutSeconds: 'Request timeout (seconds)', maxRunSeconds: 'Maximum run duration (seconds)' })[key]);
+        const input = element('input'); input.type = 'number'; input.name = key; input.min = min; input.max = max; input.step = '1'; input.required = true; input.value = config[key];
+        label.append(input); fields.append(label);
+      }
+      form.append(fields, element('h4', '', 'Class overrides'));
+      const overrides = element('div', 'fields');
+      function addOverride(title = '', count = '') {
+        const row = element('div', 'fields two-columns');
+        const name = element('label', '', 'Class title or group:ID');
+        const titleInput = element('input'); titleInput.type = 'text'; titleInput.value = title;
+        name.append(titleInput);
+        const amount = element('label', '', 'Lessons (blank = default)');
+        const countInput = element('input'); countInput.type = 'number'; countInput.min = '0'; countInput.max = '10000'; countInput.step = '1'; countInput.value = count;
+        amount.append(countInput);
+        row.append(name, amount); overrides.append(row);
+        return titleInput;
+      }
+      for (const [title, count] of Object.entries(config.classLessonCounts || {})) addOverride(title, count);
+      const add = button('Add class override', () => addOverride().focus());
+      const overrideActions = element('div', 'actions'); overrideActions.append(add);
+      form.append(overrides, element('p', 'footnote', 'Blank uses the default count. Zero skips the class.'), overrideActions);
+      const payload = () => settingsPayload(Object.fromEntries(Object.keys(settingLimits).map(key => [key, form.elements.namedItem(key).value])),
+        Array.from(overrides.children, row => { const [title, count] = $$('input', row); return { title: title.value, count: count.value }; }));
+      const error = element('p', 'message error'); error.setAttribute('role', 'alert'); error.hidden = true;
+      const statusNode = element('p', 'footnote'); statusNode.setAttribute('role', 'status');
+      const save = element('button', 'button', 'Save config'); save.type = 'submit';
+      const actions = element('div', 'actions');
+      async function submit(task) {
+        busy = true;
+        try { await withForm(form, error, task); }
+        finally { busy = false; }
+      }
+      const run = button('Run saved config', async () => {
+        if (busy || !form.reportValidity()) return;
+        await submit(async () => {
+          if (settingsSignature(payload()) !== signature) throw new Error('Save changes before running the config.');
+          if (!await confirmAction('Run saved config?', `Start lessons for ${user.email} using their saved configuration?`, 'Run saved config')) return;
+          const result = await api(`${endpoint}/runs`, { method: 'POST' });
+          if (!Number.isSafeInteger(result?.id)) throw new Error('Could not confirm the run. Check activity before trying again.');
+          statusNode.textContent = `Run accepted (ID: ${result.id}).`;
+        });
+      });
+      actions.append(save, run); form.append(error, statusNode, actions); content.append(form);
+      form.addEventListener('submit', async event => {
+        event.preventDefault(); if (busy || !form.reportValidity()) return;
+        await submit(async () => {
+          const data = await api(`${endpoint}/settings`, { method: 'PUT', body: payload() });
+          if (!data?.settings) throw new Error('The saved configuration could not be confirmed.');
+          signature = savedSignature(data.settings);
+          statusNode.textContent = 'Config saved.';
+        });
+      });
+    }
+    async function load() {
+      if (!details.open || !details.isConnected || loaded || loading) return;
+      loading = true;
+      content.replaceChildren(element('p', 'footnote', 'Loading configuration…'));
+      try { const data = await api(`${endpoint}/settings`); if (!data?.settings) throw new Error('Saved configuration unavailable.'); render(data.settings); loaded = true; }
+      catch (e) { empty(content, 'Configuration unavailable', e.message, load); }
+      finally { loading = false; }
+    }
+    details.addEventListener('toggle', load);
+    return details;
+  }
   function userTelemetry(user) {
     const details = element('details', 'user-activity');
     const content = element('div', 'user-activity-content');
@@ -1624,7 +1702,7 @@ function initWorkspace() {
         });
         details.append(form);
         row.append(head);
-        if (data.telemetry_enabled) row.append(userTelemetry(user));
+        if (data.telemetry_enabled) { row.append(userTelemetry(user)); if (!user.disabled) row.append(userDefaultConfig(user)); }
         row.append(details); container.append(row);
       }
     } catch (error) {

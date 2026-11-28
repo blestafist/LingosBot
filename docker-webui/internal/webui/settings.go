@@ -147,6 +147,10 @@ func (x *app) settingsAPI(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	x.userSettingsAPI(w, r, u.ID)
+}
+
+func (x *app) userSettingsAPI(w http.ResponseWriter, r *http.Request, userID int64) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPut {
 		w.Header().Set("Allow", "GET, PUT")
 		apiError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -172,7 +176,7 @@ func (x *app) settingsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		config, err := json.Marshal(s)
 		if err == nil {
-			_, err = x.db.Exec(`INSERT INTO user_settings(user_id,config) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET config=excluded.config`, u.ID, string(config))
+			_, err = x.db.Exec(`INSERT INTO user_settings(user_id,config) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET config=excluded.config`, userID, string(config))
 		}
 		if err != nil {
 			apiError(w, http.StatusInternalServerError, "settings storage error")
@@ -180,7 +184,7 @@ func (x *app) settingsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var err error
-		s, err = x.loadSettings(u.ID)
+		s, err = x.loadSettings(userID)
 		if err != nil {
 			apiError(w, http.StatusInternalServerError, "settings storage error")
 			return
