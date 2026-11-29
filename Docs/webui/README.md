@@ -93,7 +93,9 @@ Click the moon/sun button in the top corner. The page follows your device settin
 
 ## Part B: I want to host it
 
-The easiest way is [Docker Compose](https://docs.docker.com/get-docker/) (v2.24.4 or later) and a copy of this repository. GitHub Actions publishes ready-to-run `linux/amd64` and `linux/arm64` images in [GitHub Packages](https://github.com/blestafist/LingosBot/pkgs/container/lingosbot-webui). Use a specific version; there is no `latest` image tag.
+The easiest way is [Docker Compose v2](https://docs.docker.com/get-docker/) and the ready-to-run image from [GitHub Packages](https://github.com/blestafist/LingosBot/pkgs/container/lingosbot-webui). It includes both WebUI and its matching Rust worker for `linux/amd64` and `linux/arm64`. Use a specific version; there is no `latest` image tag.
+
+For a fresh installation, download [`compose.yaml`](../../docker-webui/compose.yaml) into a folder of your choice (for example, `docker-webui`). You don't need to clone the repository, download separate binaries or build anything locally.
 
 1. Generate an encryption key **once**:
 
@@ -101,7 +103,7 @@ The easiest way is [Docker Compose](https://docs.docker.com/get-docker/) (v2.24.
    openssl rand -base64 32
    ```
 
-2. Create the file `docker-webui/.env` (never commit it):
+2. Create `.env` next to `compose.yaml` (never commit it):
 
    ```sh
    ADMIN_USER=admin@example.com
@@ -113,12 +115,11 @@ The easiest way is [Docker Compose](https://docs.docker.com/get-docker/) (v2.24.
 
    Use `COOKIE_SECURE=0` only when you open the site at `http://127.0.0.1`. Behind HTTPS, use `1`.
 
-3. From the repository root, download and start it:
+3. In that folder, pull the image and start WebUI:
 
    ```sh
-   cd docker-webui
-   docker compose -f docker-compose.yml -f docker-compose.registry.yml pull webui
-   docker compose -f docker-compose.yml -f docker-compose.registry.yml up -d --no-build --pull never webui
+   docker compose pull
+   docker compose up -d
    ```
 
 4. Open <http://127.0.0.1:8080> and sign in with `ADMIN_USER` and `ADMIN_PASSWORD`.
@@ -129,30 +130,29 @@ The easiest way is [Docker Compose](https://docs.docker.com/get-docker/) (v2.24.
 
 ### Update or roll back a running server
 
-1. Work in the **existing** Compose project directory. Keep its project name, `.env`, encryption key, port mapping and `/data` volume. If migrating from a local image, add `docker-compose.registry.yml` alongside your existing `docker-compose.yml` without overwriting local settings. Include any other overrides you normally use in the commands below. Keep the currently running image for rollback.
-2. Back up SQLite with an online backup (`sqlite3 .backup` or another SQLite backup tool) and back up `.env` and the Compose files privately. Do not copy the live database file on its own; it uses WAL. Check that the backup opens and passes `PRAGMA quick_check`.
-3. Pull the new image before stopping anything. If the package is private, use `docker login ghcr.io` with a GitHub account that has package access and a personal access token (classic) with `read:packages`. Use `--password-stdin`; don't put the token in `.env`.
+1. Work in the **existing** Compose project directory. Keep its project name, `.env`, encryption key, port mapping and `/data` volume. If you previously set the project name with `-p` or `COMPOSE_PROJECT_NAME`, keep using it. Keep the currently running image for rollback.
+2. Back up SQLite with an online backup (`sqlite3 .backup` or another SQLite backup tool) and back up `.env` and the current Compose files privately. Do not copy the live database file on its own; it uses WAL. Check that the backup opens and passes `PRAGMA quick_check`.
+3. If migrating from the old `docker-compose.yml` / `docker-compose.registry.yml` setup or a local image, put the new `compose.yaml` in the same directory. Copy over any customized ports, restart policy, volume definitions and service settings before using it. Stop passing the old `-f` flags or `COMPOSE_FILE` overrides. Confirm with `docker compose config --volumes` that the expected volume is declared, and use `docker compose ps webui` to verify the project still sees the running service. If it doesn't, stop and check the project name before starting anything.
+4. Pull the new image before stopping anything. If the package is private, use `docker login ghcr.io` with a GitHub account that has package access and a personal access token (classic) with `read:packages`. Use `--password-stdin`; don't put the token in `.env`.
 
    ```sh
-   RELEASE_VERSION=v2.2.4 docker compose -f docker-compose.yml -f docker-compose.registry.yml pull webui
+   RELEASE_VERSION=v2.2.4 docker compose pull webui
    ```
 
-4. Wait for the active task to finish and choose a time without imminent scheduled runs. Avoid starting new tasks while switching. Set `RELEASE_VERSION=v2.2.4` in `.env`, then recreate only WebUI:
+5. Wait for the active task to finish and choose a time without imminent scheduled runs. Avoid starting new tasks while switching. Set `RELEASE_VERSION=v2.2.4` in `.env` (or the tag you just pulled), then recreate only WebUI:
 
    ```sh
-   docker compose -f docker-compose.yml -f docker-compose.registry.yml up -d --no-deps --no-build --pull never webui
-   docker compose -f docker-compose.yml -f docker-compose.registry.yml ps webui
+   docker compose up -d --no-deps --pull never webui
+   docker compose ps webui
    curl --fail --silent --show-error -o /dev/null http://127.0.0.1:8080/
    ```
 
    Use your actual local port in `curl`. Check the account list and **Worker version** on the admin Dashboard. A single instance will be briefly unavailable during the switch.
-5. If checks fail, restore the previous `RELEASE_VERSION` and run the same `up` command with the previous image already downloaded. If migrating from a local build, use the original Compose files and local image instead. Do not run `down -v`. Restore SQLite from backup only if required and with WebUI stopped; that discards changes made after the backup.
-
-The original `docker compose -f docker-webui/docker-compose.yml up -d --build` remains available for building from **published GitHub Release** assets instead of using Packages.
+6. If checks fail, restore the previous `RELEASE_VERSION` and run the same `up` command with the previous image already downloaded. If migrating from a local image, use the backed-up Compose configuration and the existing local image instead; do not rebuild it. Do not run `down -v`. Restore SQLite from backup only if required and with WebUI stopped; that discards changes made after the backup.
 
 ### Enable admin telemetry
 
-Admin telemetry and lesson management are off by default. Set `ADMIN_TELEMETRY=1` in `docker-webui/.env` and recreate WebUI with the same Compose files you use for updates. For custom Compose files, pass `ADMIN_TELEMETRY` through the service's `environment:` section as well. This also lets administrators edit a member's saved lesson config and explicitly start a run for them. To hide both panels and block their APIs again, set it to `0` and recreate. There is no switch in WebUI; the old instance setting does not carry over.
+Admin telemetry and lesson management are off by default. Set `ADMIN_TELEMETRY=1` in `.env` next to `compose.yaml` and recreate WebUI. If you maintain your own Compose file, pass `ADMIN_TELEMETRY` through the service's `environment:` section as well. This also lets administrators edit a member's saved lesson config and explicitly start a run for them. To hide both panels and block their APIs again, set it to `0` and recreate. There is no switch in WebUI; the old instance setting does not carry over.
 
 ## Common problems
 

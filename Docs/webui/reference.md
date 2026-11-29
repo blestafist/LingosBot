@@ -152,15 +152,9 @@ See [security.md](security.md) for the 2026-11-04 source/dependency audit, fixes
 
 ## Docker Compose
 
-Set `ADMIN_USER`, `ADMIN_PASSWORD`, `ENCRYPTION_KEY` and `COOKIE_SECURE` in the environment or `docker-webui/.env` (never commit it). From the repository root:
+Use [`compose.yaml`](../../docker-webui/compose.yaml) and an adjacent `.env` to [pull the published image](README.md#part-b-i-want-to-host-it) from GitHub Packages. The single `webui` service uses the explicit `RELEASE_VERSION` image tag and runs the matching bundled Rust worker as a subprocess. The host does not need the Dockerfile, which is used by release CI to package the verified binaries.
 
-```sh
-docker compose -f docker-webui/docker-compose.yml up --build
-```
-
-Compose requires `ADMIN_USER`, `ADMIN_PASSWORD` and `ENCRYPTION_KEY`; `COOKIE_SECURE` defaults to `1`. For loopback HTTP explicitly set `COOKIE_SECURE=0`; for HTTPS keep `1`. It also forwards `RELEASE_VERSION` (default `latest`), `TELEGRAM_BOT_TOKEN`, `WORKER_BASE_URL`, `WORKER_DASHBOARD_URL` and `WORKER_MAX_RUN_SECONDS`, and publishes only `127.0.0.1:8080`.
-
-The image downloads checksum-verified release binaries (`deploy/download_release.py`), not a source build; the build uses `no_cache` so moving channels resolve on every build. Update with `docker compose -f docker-webui/docker-compose.yml up -d --build`. At startup Go manages only the persistent worker (pinned tags restart offline); WebUI updates need `--build`.
+Compose requires `RELEASE_VERSION`, `ADMIN_USER`, `ADMIN_PASSWORD` and `ENCRYPTION_KEY`. For loopback HTTP explicitly set `COOKIE_SECURE=0`; for HTTPS keep the default `1`. Compose also forwards `ADMIN_TELEMETRY`, `TELEGRAM_BOT_TOKEN`, `WORKER_BASE_URL`, `WORKER_DASHBOARD_URL` and `WORKER_MAX_RUN_SECONDS`, and publishes only `127.0.0.1:8080` by default.
 
 The image runs as an unprivileged user and persists `/data` in a named volume. On an existing root-owned volume, stop the service and change ownership to the image's `webui` user before upgrading; do not make it world-writable.
 
