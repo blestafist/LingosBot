@@ -48,7 +48,7 @@ flowchart LR
 
 All binaries are published together in each [`v*` release](https://github.com/blestafist/LingosBot/releases): desktop ZIP archives, static Linux worker binaries and Linux WebUI binaries (x64 and arm64), each with a `.sha256`.
 
-**WebUI** — download `lingosbot-webui-linux-<arch>` and `lingosbot-worker-linux-<arch>`, then follow the [WebUI guide](Docs/webui/README.md). Docker Compose is supported too.
+**WebUI** — already hosted for you? Open it in your browser. To host it yourself, follow the [Docker Compose guide](Docs/webui/README.md#part-b-i-want-to-host-it) and pull the ready-made image. It includes both WebUI and the Rust worker, with no local build or manual binary downloads.
 
 **Rust worker** — one binary, configured with a JSON file:
 
@@ -94,10 +94,9 @@ Toolchains, tests and the release process are described in [Development](Docs/RE
 ## Repository layout
 
 ```text
-docker-webui/         Go WebUI, Dockerfile and Compose file
+docker-webui/         Go WebUI, release Dockerfile and compose.yaml
 worker-server-rust/   Rust HTTP worker
 worker-desktop/       .NET desktop app (legacy)
-deploy/               Release download helper
 Docs/                 Documentation, release notes and screenshots
 ```
 
