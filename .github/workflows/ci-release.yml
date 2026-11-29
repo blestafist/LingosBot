@@ -24,7 +24,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s deploy/tests -v
+      - name: Validate the registry-only Compose config
+        working-directory: docker-webui
+        shell: bash
+        env:
+          ADMIN_USER: smoke@example.invalid
+          ADMIN_PASSWORD: temporary-smoke-password
+          ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        run: |
+          RELEASE_VERSION=v0.0.0-test docker compose --env-file /dev/null config --format json | jq -e '
+            .name == "docker-webui" and
+            (.services | keys == ["webui"]) and
+            (.services.webui |
+              .image == "ghcr.io/blestafist/lingosbot-webui:v0.0.0-test" and (has("build") | not) and
+              .environment.RELEASE_VERSION == "v0.0.0-test" and
+              .environment.ADMIN_TELEMETRY == "0" and .environment.COOKIE_SECURE == "1" and
+              .environment.DB_PATH == "/data/webui.db" and
+              (.ports | any(.host_ip == "127.0.0.1" and .published == "8080" and .target == 8080)) and
+              (.volumes | any(.type == "volume" and .source == "webui-data" and .target == "/data"))) and
+            .volumes["webui-data"].name == "docker-webui_webui-data"
+          ' >/dev/null
+          if RELEASE_VERSION= docker compose --env-file /dev/null config --quiet; then
+            echo 'Compose must require an explicit release version.' >&2
+            exit 1
+          fi
 
   test-rust:
     runs-on: ubuntu-latest
@@ -403,7 +426,7 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             docker buildx build --platform "linux/$arch" --load --tag "lingosbot-smoke:$arch" \
-              --build-arg RELEASE_VERSION="$TAG" --build-context download=dist/seed -f docker-webui/Dockerfile .
+              --build-arg RELEASE_VERSION="$TAG" --build-context release-artifacts=dist/seed -f docker-webui/Dockerfile .
             docker run --rm --platform "linux/$arch" --network none --entrypoint sh "lingosbot-smoke:$arch" -ec '
               export ADMIN_USER=smoke ADMIN_PASSWORD=temporary-smoke-password
               export ENCRYPTION_KEY=$(head -c32 /dev/urandom | base64)
@@ -430,5 +453,5 @@ jobs:
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$TAG" \
-            --build-arg RELEASE_VERSION="$TAG" --build-context download=dist/seed -f docker-webui/Dockerfile .
+            --build-arg RELEASE_VERSION="$TAG" --build-context release-artifacts=dist/seed -f docker-webui/Dockerfile .
           docker buildx imagetools inspect "$image:$TAG"

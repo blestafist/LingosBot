@@ -1,4 +1,2 @@
-# Only the release downloader is needed; never send credentials or databases.
+# Binaries come from the CI-provided named context, not the checkout.
 **
-!deploy/
-!deploy/download_release.py
