@@ -297,26 +297,14 @@ impl Session {
         }
         let capacity = length.unwrap_or(8192).min(64 * 1024) as usize;
         let mut bytes = Vec::with_capacity(capacity);
-        let mut body = response.take(MAX_BODY_BYTES as u64 + 1);
-        let mut chunk = [0; 8192];
-        loop {
-            let count = body.read(&mut chunk).map_err(|_| {
-                Error::network("Could not read HTTP response; request not replayed.")
-            })?;
-            if count == 0 {
-                break;
-            }
-            let needed = bytes.len() + count;
-            if needed > MAX_BODY_BYTES {
-                return Err(Error::parsing(
-                    "HTTP response exceeds the 1 MiB safety limit.",
-                ));
-            }
-            if needed > bytes.capacity() {
-                let capacity = (bytes.capacity().max(8192) * 2).min(MAX_BODY_BYTES);
-                bytes.reserve_exact(capacity.max(needed) - bytes.len());
-            }
-            bytes.extend_from_slice(&chunk[..count]);
+        response
+            .take(MAX_BODY_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| Error::network("Could not read HTTP response; request not replayed."))?;
+        if bytes.len() > MAX_BODY_BYTES {
+            return Err(Error::parsing(
+                "HTTP response exceeds the 1 MiB safety limit.",
+            ));
         }
         String::from_utf8(bytes).map_err(|_| Error::parsing("HTTP response is not valid UTF-8."))
     }

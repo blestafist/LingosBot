@@ -40,6 +40,8 @@ export function settingsPayload(values, rows) {
     result[key] = value;
   }
   if (result.answerDelayMinMs > result.answerDelayMaxMs) throw new Error('Maximum answer delay must be at least the minimum delay.');
+  if (values.autoChallenges !== undefined && typeof values.autoChallenges !== 'boolean') throw new Error('Join challenges automatically must be true or false.');
+  result.autoChallenges = values.autoChallenges ?? true;
   result.classLessonCounts = classCounts(rows);
   return result;
 }

@@ -102,6 +102,7 @@ Main JSON parameters:
 | `lessonCount` | `1` | Lessons per class, 1–10000 |
 | `classLessonCounts` | `{}` | Overrides keyed by `group:ID`; `0` skips the class |
 | `errorsPer100Words` | `0` | Probability of an intentional mistake, 0–100%; disabled for Perfekcjonizm |
+| `autoChallenges` | `true` | Automatically join the best available challenge; `false` never joins, but an already active Perfekcjonizm is still respected |
 | `answerDelayMinMs` / `answerDelayMaxMs` | `0` / `0` | Delay range before an answer, 0–60000 ms; `0` disables waiting |
 | `lessonPromptSafetyCap` | `30` | Cap on exercises per lesson, 1–10000 |
 | `requestTimeoutSeconds` | `30` | Request timeout, 1–300 seconds |

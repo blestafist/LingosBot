@@ -15,7 +15,10 @@ test('settings enforce integer bounds and ordered timing, and send the complete 
   const payload = settingsPayload({}, []);
   assert.equal(payload.lessonCount, 1);
   assert.equal(payload.maxRunSeconds, 900);
-  assert.equal(Object.keys(payload).length, 8);
+  assert.equal(payload.autoChallenges, true);
+  assert.equal(Object.keys(payload).length, 9);
+  assert.equal(settingsPayload({ autoChallenges: false }, []).autoChallenges, false);
+  assert.throws(() => settingsPayload({ autoChallenges: 'false' }, []), /true or false/);
   assert.throws(() => settingsPayload({ answerDelayMinMs: 10, answerDelayMaxMs: 2 }, []), /Maximum answer/);
   assert.throws(() => settingsPayload({ errorsPer100Words: 101 }, []));
   assert.throws(() => settingsPayload({ lessonCount: '' }, []));
@@ -197,6 +200,7 @@ test('progress is bounded and monotonic, invalid events and failure do not compl
 
 test('settings dirty state ignores class key order and passwords enforce rune and UTF-8 limits', () => {
   assert.equal(settingsSignature({ classLessonCounts: { b: 2, a: 1 } }), settingsSignature({ classLessonCounts: { a: 1, b: 2 } }));
+  assert.notEqual(settingsSignature({ autoChallenges: true }), settingsSignature({ autoChallenges: false }));
   assert.equal(passwordError('short-legacy'), '');
   assert.match(passwordError('short', true), /12/);
   assert.match(passwordError('é'.repeat(513)), /1,024/);

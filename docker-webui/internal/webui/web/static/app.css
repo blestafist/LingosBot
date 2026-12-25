@@ -372,6 +372,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .user-config { display: grid; gap: 12px; padding-top: 6px; }
 .user-config-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 8px; }
 .user-config-fields > label:has(> input) { padding: 10px 14px 0; border-radius: 16px; }
+.user-config-fields > .check-row { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border-radius: 16px; background: var(--md-sys-color-surface-container-high); }
 .user-config-classes { padding: 0 12px; border-radius: 16px; background: var(--subtle); }
 .user-config-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; padding: 8px 0; }
 .user-config-heading h3 { margin: 0; }

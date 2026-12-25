@@ -2,6 +2,7 @@
   "lessonCount": 1,
   "classLessonCounts": {},
   "errorsPer100Words": 0,
+  "autoChallenges": true,
   "answerDelayMinMs": 0,
   "answerDelayMaxMs": 0,
   "lessonPromptSafetyCap": 30,

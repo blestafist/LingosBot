@@ -125,6 +125,7 @@ pub struct Config {
     pub class_lesson_counts: BTreeMap<String, u32>,
     pub lesson_prompt_safety_cap: usize,
     pub errors_per100_words: u8,
+    pub auto_challenges: bool,
     pub answer_delay_min_ms: u64,
     pub answer_delay_max_ms: u64,
     pub request_timeout_seconds: u64,
@@ -138,6 +139,7 @@ impl fmt::Debug for Config {
             .field("lesson_count", &self.lesson_count)
             .field("lesson_prompt_safety_cap", &self.lesson_prompt_safety_cap)
             .field("errors_per100_words", &self.errors_per100_words)
+            .field("auto_challenges", &self.auto_challenges)
             .field("answer_delay_min_ms", &self.answer_delay_min_ms)
             .field("answer_delay_max_ms", &self.answer_delay_max_ms)
             .field("request_timeout_seconds", &self.request_timeout_seconds)
@@ -157,6 +159,7 @@ impl Default for Config {
             class_lesson_counts: BTreeMap::new(),
             lesson_prompt_safety_cap: 30,
             errors_per100_words: 0,
+            auto_challenges: true,
             answer_delay_min_ms: 0,
             answer_delay_max_ms: 0,
             request_timeout_seconds: 30,
@@ -186,6 +189,8 @@ struct FileConfig {
     lesson_prompt_safety_cap: Option<usize>,
     #[serde(alias = "errors_per100_words")]
     errors_per100_words: Option<u8>,
+    #[serde(alias = "auto_challenges")]
+    auto_challenges: Option<bool>,
     #[serde(alias = "answer_delay_min_ms")]
     answer_delay_min_ms: Option<u64>,
     #[serde(alias = "answer_delay_max_ms")]
@@ -312,6 +317,7 @@ impl Cli {
                 .errors_per100_words
                 .or(file.errors_per100_words)
                 .unwrap_or(defaults.errors_per100_words),
+            auto_challenges: file.auto_challenges.unwrap_or(defaults.auto_challenges),
             answer_delay_min_ms,
             answer_delay_max_ms,
             request_timeout_seconds: self

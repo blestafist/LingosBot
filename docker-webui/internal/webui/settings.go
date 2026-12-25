@@ -21,6 +21,7 @@ type WorkerSettings struct {
 	ClassLessonCounts     map[string]int `json:"classLessonCounts"`
 	LessonPromptSafetyCap int            `json:"lessonPromptSafetyCap"`
 	ErrorsPer100Words     int            `json:"errorsPer100Words"`
+	AutoChallenges        bool           `json:"autoChallenges"`
 	AnswerDelayMinMs      int            `json:"answerDelayMinMs"`
 	AnswerDelayMaxMs      int            `json:"answerDelayMaxMs"`
 	RequestTimeoutSeconds int            `json:"requestTimeoutSeconds"`
@@ -31,6 +32,7 @@ func defaultSettings() WorkerSettings {
 	return WorkerSettings{
 		BaseURL: env("WORKER_BASE_URL", "https://lingos.pl"), StudentDashboardURL: env("WORKER_DASHBOARD_URL", "/student/dashboard"),
 		LessonCount: 1, ClassLessonCounts: map[string]int{}, LessonPromptSafetyCap: 30,
+		AutoChallenges:        true,
 		RequestTimeoutSeconds: 30, MaxRunSeconds: 900,
 	}
 }

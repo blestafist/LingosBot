@@ -307,6 +307,7 @@ function initWorkspace() {
   }
   function currentSettings() {
     const values = Object.fromEntries(Object.keys(settingLimits).map(key => [key, settingsForm.elements.namedItem(key).value]));
+    values.autoChallenges = settingsForm.elements.namedItem('autoChallenges').checked;
     return settingsPayload(values, overrideRows());
   }
   function settingsDirty() {
@@ -386,6 +387,7 @@ function initWorkspace() {
       const data = await api('/api/settings');
       if (!data?.settings) throw new Error('The saved lesson plan could not be read. Try again.');
       for (const [key, [, , fallback]] of Object.entries(settingLimits)) settingsForm.elements.namedItem(key).value = data.settings[key] ?? fallback;
+      settingsForm.elements.namedItem('autoChallenges').checked = data.settings.autoChallenges !== false;
       renderOverrides(data.settings.classLessonCounts || {});
       state.settings = currentSettings();
       $('#quick-lesson-count').value = state.settings.lessonCount;
@@ -419,6 +421,7 @@ function initWorkspace() {
       if (followDefault) $('#quick-lesson-count').value = state.settings.lessonCount;
       if (state.settingsRevision === revision) {
         for (const key of Object.keys(settingLimits)) settingsForm.elements.namedItem(key).value = state.settings[key];
+        settingsForm.elements.namedItem('autoChallenges').checked = state.settings.autoChallenges;
         renderOverrides(state.settings.classLessonCounts);
       }
       return true;
@@ -1547,7 +1550,7 @@ function initWorkspace() {
     let loaded = false, busy = false, loading = false;
     const endpoint = `/api/admin/users/${encodeURIComponent(user.id)}`;
     function render(config) {
-      const savedSignature = data => settingsSignature({ ...Object.fromEntries(Object.keys(settingLimits).map(key => [key, data[key]])), classLessonCounts: data.classLessonCounts });
+      const savedSignature = data => settingsSignature({ ...Object.fromEntries(Object.keys(settingLimits).map(key => [key, data[key]])), autoChallenges: data.autoChallenges !== false, classLessonCounts: data.classLessonCounts });
       let signature = savedSignature(config);
       content.replaceChildren();
       const form = element('form', 'user-config');
@@ -1562,7 +1565,13 @@ function initWorkspace() {
         label.append(input);
         return label;
       }
-      fields.append(numberField('lessonCount', 'Lessons per class'), numberField('errorsPer100Words', 'Errors per 100 words'));
+      function checkboxField(key, title) {
+        const label = element('label', 'check-row');
+        const input = element('input'); input.type = 'checkbox'; input.name = key; input.checked = config[key] !== false;
+        label.append(input, element('span', '', title));
+        return label;
+      }
+      fields.append(numberField('lessonCount', 'Lessons per class'), numberField('errorsPer100Words', 'Errors per 100 words'), checkboxField('autoChallenges', 'Join challenges automatically'));
       advancedFields.append(numberField('answerDelayMinMs', 'Minimum answer delay (ms)'), numberField('answerDelayMaxMs', 'Maximum answer delay (ms)'),
         numberField('requestTimeoutSeconds', 'Request timeout (seconds)'), numberField('maxRunSeconds', 'Maximum run time (seconds)'),
         numberField('lessonPromptSafetyCap', 'Max prompts per lesson'));
@@ -1601,7 +1610,7 @@ function initWorkspace() {
       heading.append(copy, add);
       classSection.append(heading, overrides);
       form.append(fields, classSection, advanced);
-      const payload = () => settingsPayload(Object.fromEntries(Object.keys(settingLimits).map(key => [key, form.elements.namedItem(key).value])),
+      const payload = () => settingsPayload({ ...Object.fromEntries(Object.keys(settingLimits).map(key => [key, form.elements.namedItem(key).value])), autoChallenges: form.elements.namedItem('autoChallenges').checked },
         Array.from(overrides.children, row => { const [title, count] = $$('input', row); return { title: title.value, count: count.value }; }));
       const error = element('p', 'message error'); error.setAttribute('role', 'alert'); error.hidden = true;
       const statusNode = element('p', '', 'Runs use the saved config.'); statusNode.setAttribute('role', 'status');
