@@ -77,6 +77,10 @@ pub struct Cli {
     #[arg(long = "errors-per100-words")]
     pub errors_per100_words: Option<u8>,
 
+    /// Never join a new challenge, even if the config enables automatic joins.
+    #[arg(long)]
+    pub no_auto_challenges: bool,
+
     /// Minimum answer delay in milliseconds (0..=60000).
     #[arg(long)]
     pub delay_min_ms: Option<u64>,
@@ -106,6 +110,7 @@ impl fmt::Debug for Cli {
             .field("scrape_all", &self.scrape_all)
             .field("lessons", &self.lessons)
             .field("errors_per100_words", &self.errors_per100_words)
+            .field("no_auto_challenges", &self.no_auto_challenges)
             .field("delay_min_ms", &self.delay_min_ms)
             .field("delay_max_ms", &self.delay_max_ms)
             .field("timeout_seconds", &self.timeout_seconds)
@@ -317,7 +322,8 @@ impl Cli {
                 .errors_per100_words
                 .or(file.errors_per100_words)
                 .unwrap_or(defaults.errors_per100_words),
-            auto_challenges: file.auto_challenges.unwrap_or(defaults.auto_challenges),
+            auto_challenges: !self.no_auto_challenges
+                && file.auto_challenges.unwrap_or(defaults.auto_challenges),
             answer_delay_min_ms,
             answer_delay_max_ms,
             request_timeout_seconds: self

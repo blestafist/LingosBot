@@ -128,6 +128,24 @@ func TestSettingsAPIPersistenceAndEndpointPolicy(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || w.Code != 200 || !response.EndpointsManaged || !reflect.DeepEqual(response.Settings, s) || response.BaseURL != s.BaseURL || response.StudentDashboardURL != s.StudentDashboardURL {
 		t.Fatalf("response %s: %v", w.Body.String(), err)
 	}
+	for _, step := range []struct {
+		payload string
+		count   int
+		auto    bool
+	}{
+		{`{"lessonCount":2}`, 2, false},
+		{`{"lessonCount":3,"autoChallenges":true}`, 3, true},
+	} {
+		w := scheduleRequest(x.settingsAPI, "PUT", "/api/settings", step.payload, true)
+		var updated struct{ Settings WorkerSettings }
+		if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil || w.Code != 200 || updated.Settings.LessonCount != step.count || updated.Settings.AutoChallenges != step.auto {
+			t.Fatalf("PUT %s: %d %s (%v)", step.payload, w.Code, w.Body.String(), err)
+		}
+		got, err := x.loadSettings(1)
+		if err != nil || !reflect.DeepEqual(got, updated.Settings) {
+			t.Fatalf("PUT %s: saved %+v, returned %+v (%v)", step.payload, got, updated.Settings, err)
+		}
+	}
 	for _, change := range []func(*WorkerSettings){
 		func(s *WorkerSettings) { s.BaseURL = "http://127.0.0.1:8000" },
 		func(s *WorkerSettings) { s.StudentDashboardURL = "/admin" },

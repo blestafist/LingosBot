@@ -932,6 +932,21 @@ fn auto_challenges_false_skips_joins_and_still_respects_active_perfectionism() {
 }
 
 #[test]
+fn no_auto_challenges_flag_overrides_json_and_skips_joins() {
+    let server = site(Options::default());
+    let config = TempConfig::new(&server.base, json!({"autoChallenges": true}));
+    let output = command()
+        .args(["--no-auto-challenges", "--json", "--config"])
+        .arg(&config.0)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["lessons_completed"], 2);
+    assert_eq!(count(&server, "/student/challenges"), 0);
+}
+
+#[test]
 fn complete_cli_runs_all_classes_challenges_and_lessons() {
     let server = site(Options::default());
     let config = TempConfig::new(
