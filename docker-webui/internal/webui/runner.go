@@ -19,10 +19,11 @@ import (
 )
 
 var (
-	classID        = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	errWorkerBusy  = errors.New("Another task is running. Please wait for it to finish.")
-	errRunStorage  = errors.New("Could not save the run. Ask the administrator to check server storage.")
-	errCredentials = errors.New("Save your Lingos email and password in Account first. Check that the encryption key has not changed.")
+	classID         = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+	errWorkerBusy   = errors.New("Another task is running. Please wait for it to finish.")
+	errRunStorage   = errors.New("Could not save the run. Ask the administrator to check server storage.")
+	errCredentials  = errors.New("Save your Lingos email and password in Account first. Check that the encryption key has not changed.")
+	errWorkerOptOut = errors.New("This worker cannot disable automatic challenge joins. Ask the administrator to update the worker.")
 )
 
 type RunRecord struct {
@@ -161,6 +162,14 @@ func (x *app) launchRun(userID int64, mode, id, source string, due *int64, lesso
 	parent := x.ctx
 	if parent == nil {
 		parent = context.Background()
+	}
+	if mode == "run" && !s.AutoChallenges {
+		const optOut = "--no-auto-challenges"
+		if probeWorkerVersion(parent, bin, optOut) == "" {
+			return 0, errWorkerOptOut
+		}
+		// Require the flag on launch too, in case the worker was replaced after the probe.
+		args = append(args, optOut)
 	}
 	ctx, cancel := context.WithTimeout(parent, time.Duration(s.MaxRunSeconds)*time.Second)
 	cmd := exec.CommandContext(ctx, bin, args...)
@@ -387,6 +396,8 @@ func runStartStatus(err error) int {
 	switch {
 	case errors.Is(err, errWorkerBusy):
 		return http.StatusConflict
+	case errors.Is(err, errWorkerOptOut):
+		return http.StatusServiceUnavailable
 	case errors.Is(err, errRunStorage):
 		return http.StatusInternalServerError
 	default:

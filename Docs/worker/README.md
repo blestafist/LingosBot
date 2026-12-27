@@ -48,6 +48,7 @@ The worker only reads a settings file when you point it to one. It never creates
   "password": "your-password",
   "lessonCount": 1,
   "errorsPer100Words": 0,
+  "autoChallenges": true,
   "answerDelayMinMs": 0,
   "answerDelayMaxMs": 0
 }
@@ -59,6 +60,7 @@ The worker only reads a settings file when you point it to one. It never creates
 | `password` | Your Lingos password |
 | `lessonCount` | Lessons to do in **each** class per run (1–10000). Start with `1` |
 | `errorsPer100Words` | Chance (0–100, in %) of answering wrong on purpose, so the results look less perfect. `0` means no mistakes |
+| `autoChallenges` | `true` joins the best available Lingos challenge automatically. `false` only respects an already active Perfekcjonizm challenge |
 | `answerDelayMinMs` / `answerDelayMaxMs` | Pause before each answer, in milliseconds (1000 = 1 second, max 60000). `0` means no pause |
 
 Then make the file readable only by you, because it contains your password:

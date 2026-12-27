@@ -93,7 +93,9 @@ Batch exports use `POST /api/library/export` with JSON `{"format":"md","topics":
 
 `GET /api/admin/registration/requests` lists pending request IDs, workspace emails and submission times for active administrators, regardless of the current registration mode.
 
-The UI supports every lesson-setting field: `lessonCount`, `classLessonCounts`, `lessonPromptSafetyCap`, `errorsPer100Words`, `answerDelayMinMs`, `answerDelayMaxMs`, `requestTimeoutSeconds`, `maxRunSeconds`. Input limits match the Rust configuration. Each run receives a snapshot via stdin, never passwords in process arguments.
+The UI supports every lesson-setting field: `lessonCount`, `classLessonCounts`, `lessonPromptSafetyCap`, `errorsPer100Words`, `autoChallenges`, `answerDelayMinMs`, `answerDelayMaxMs`, `requestTimeoutSeconds`, `maxRunSeconds`. Input limits match the Rust configuration. `autoChallenges` defaults to `true`, including for settings saved before the field existed. Each run receives a snapshot via stdin, never passwords in process arguments.
+
+Older clients that omit `autoChallenges` when saving leave the setting unchanged. Lesson runs with automatic joins disabled require a worker that supports `--no-auto-challenges`; if the worker is older, the server refuses to start the lesson run.
 
 For security, `baseUrl` and `studentDashboardUrl` are managed by the server operator through `WORKER_BASE_URL` (default `https://lingos.pl`) and `WORKER_DASHBOARD_URL` (default `/student/dashboard`). Users cannot point a worker at an internal service or send their credentials to arbitrary hosts. Other worker CLI flags describing input/output transports are controlled by the WebUI rather than exposed as free-form arguments. Worker processes do not inherit server secrets or `LINGOS_*` overrides.
 

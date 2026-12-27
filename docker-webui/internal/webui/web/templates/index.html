@@ -104,6 +104,7 @@
                     <label for="lesson-count">Default lessons per class<input id="lesson-count" name="lessonCount" type="number" min="1" max="10000" step="1" value="1" required></label>
                     <label for="error-rate">Errors per 100 words<input id="error-rate" name="errorsPer100Words" type="number" min="0" max="100" step="1" value="0" required></label>
                   </div>
+                  <label class="check-row"><input id="auto-challenges" name="autoChallenges" type="checkbox" role="switch" checked><span>Join challenges automatically<small>Pick an available Lingos challenge before lessons when none is active.</small></span></label>
                   <div class="section-heading"><div><h3>Lessons per class <span id="class-plan-count" class="summary-meta"></span></h3><p id="override-count-hint" class="muted">Auto (blank) uses the default. 0 skips a class.</p></div><button type="button" class="button quiet" data-start="classes">Sync classes</button></div>
                   <div id="class-counts" class="override-list"><p class="empty">Loading saved classes…</p></div>
                   <details class="settings-details"><summary>Advanced settings</summary><div class="inset"><button id="add-override" class="button quiet" type="button">+ Add a class by title</button></div><div class="fields two-columns">

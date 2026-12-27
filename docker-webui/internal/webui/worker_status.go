@@ -23,10 +23,10 @@ func (out *workerVersionOutput) Write(p []byte) (int, error) {
 	return out.buffer.Write(p)
 }
 
-func probeWorkerVersion(parent context.Context, worker string) string {
+func probeWorkerVersion(parent context.Context, worker string, flags ...string) string {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, worker, "--version")
+	cmd := exec.CommandContext(ctx, worker, append(flags, "--version")...)
 	// Keep PATH for custom wrappers, without passing server credentials.
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
 	cmd.WaitDelay = 200 * time.Millisecond

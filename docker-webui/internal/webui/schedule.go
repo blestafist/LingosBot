@@ -298,6 +298,8 @@ func (x *app) runScheduled(now time.Time) {
 				message = "Worker is busy; will retry."
 			} else if errors.Is(startErr, errCredentials) {
 				message = "Save Lingos credentials to start this schedule; will retry."
+			} else if errors.Is(startErr, errWorkerOptOut) {
+				message = startErr.Error() + " Will retry."
 			}
 			_, err = x.db.Exec(`UPDATE user_schedules SET lease_until=0,last_status='waiting',last_error=?
 				WHERE user_id=? AND next_run=? AND version=? AND lease_until=?`, message, d.userID, s.NextRun, s.version, lease)

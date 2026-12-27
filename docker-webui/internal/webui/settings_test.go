@@ -69,12 +69,12 @@ func TestWorkerSettingsValidation(t *testing.T) {
 	}
 	var fields map[string]any
 	json.Unmarshal(encoded, &fields)
-	for _, key := range []string{"baseUrl", "studentDashboardUrl", "lessonCount", "classLessonCounts", "lessonPromptSafetyCap", "errorsPer100Words", "answerDelayMinMs", "answerDelayMaxMs", "requestTimeoutSeconds", "maxRunSeconds"} {
+	for _, key := range []string{"baseUrl", "studentDashboardUrl", "lessonCount", "classLessonCounts", "lessonPromptSafetyCap", "errorsPer100Words", "autoChallenges", "answerDelayMinMs", "answerDelayMaxMs", "requestTimeoutSeconds", "maxRunSeconds"} {
 		if _, ok := fields[key]; !ok {
 			t.Errorf("missing camelCase field %s", key)
 		}
 	}
-	if len(fields) != 10 {
+	if len(fields) != 11 {
 		t.Fatalf("unexpected worker fields: %s", encoded)
 	}
 }
@@ -106,6 +106,7 @@ func TestSettingsAPIPersistenceAndEndpointPolicy(t *testing.T) {
 	}
 	s := defaultSettings()
 	s.LessonCount, s.ErrorsPer100Words = 42, 17
+	s.AutoChallenges = false
 	s.ClassLessonCounts = map[string]int{"Class A": 0, "Class B": 10}
 	s.AnswerDelayMinMs, s.AnswerDelayMaxMs, s.RequestTimeoutSeconds, s.MaxRunSeconds = 100, 500, 80, 1234
 	encoded, _ := json.Marshal(s)
@@ -126,6 +127,24 @@ func TestSettingsAPIPersistenceAndEndpointPolicy(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || w.Code != 200 || !response.EndpointsManaged || !reflect.DeepEqual(response.Settings, s) || response.BaseURL != s.BaseURL || response.StudentDashboardURL != s.StudentDashboardURL {
 		t.Fatalf("response %s: %v", w.Body.String(), err)
+	}
+	for _, step := range []struct {
+		payload string
+		count   int
+		auto    bool
+	}{
+		{`{"lessonCount":2}`, 2, false},
+		{`{"lessonCount":3,"autoChallenges":true}`, 3, true},
+	} {
+		w := scheduleRequest(x.settingsAPI, "PUT", "/api/settings", step.payload, true)
+		var updated struct{ Settings WorkerSettings }
+		if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil || w.Code != 200 || updated.Settings.LessonCount != step.count || updated.Settings.AutoChallenges != step.auto {
+			t.Fatalf("PUT %s: %d %s (%v)", step.payload, w.Code, w.Body.String(), err)
+		}
+		got, err := x.loadSettings(1)
+		if err != nil || !reflect.DeepEqual(got, updated.Settings) {
+			t.Fatalf("PUT %s: saved %+v, returned %+v (%v)", step.payload, got, updated.Settings, err)
+		}
 	}
 	for _, change := range []func(*WorkerSettings){
 		func(s *WorkerSettings) { s.BaseURL = "http://127.0.0.1:8000" },
@@ -152,8 +171,8 @@ func TestSettingsAPIPersistenceAndEndpointPolicy(t *testing.T) {
 	t.Setenv("WORKER_BASE_URL", "https://example.com")
 	t.Setenv("WORKER_DASHBOARD_URL", "/custom/dashboard")
 	got, err = x.loadSettings(1)
-	if err != nil || got.BaseURL != "https://example.com" || got.StudentDashboardURL != "/custom/dashboard" {
-		t.Fatalf("deployment policy bypass: %+v, %v", got, err)
+	if err != nil || got.BaseURL != "https://example.com" || got.StudentDashboardURL != "/custom/dashboard" || !got.AutoChallenges {
+		t.Fatalf("deployment policy/legacy default bypass: %+v, %v", got, err)
 	}
 }
 

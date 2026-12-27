@@ -21,6 +21,8 @@ pub struct ChallengeInfo {
     pub description: String,
     pub points: i32,
     pub status: ChallengeStatus,
+    /// New dashboard format: `perfect`, `streak` or `reviews`; absent in legacy payloads.
+    pub kind: Option<String>,
 }
 
 impl ChallengeInfo {
@@ -33,7 +35,9 @@ impl ChallengeInfo {
     }
 
     pub fn is_perfectionism(&self) -> bool {
-        self.is_active() && is_perfectionism(&self.title, &self.description)
+        self.is_active()
+            && (self.kind.as_deref() == Some("perfect")
+                || is_perfectionism(&self.title, &self.description))
     }
 }
 
@@ -92,6 +96,13 @@ pub fn parse_challenges(dashboard: &Value) -> Result<ChallengeSnapshot> {
             .map(normalize_text)
             .filter(|title| !title.is_empty())
             .ok_or_else(|| Error::parsing("Missing or invalid challenge title."))?;
+        let kind = match item.get("kind") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(kind)) if !kind.trim().is_empty() => {
+                Some(kind.trim().to_ascii_lowercase())
+            }
+            _ => return Err(Error::parsing("Missing or invalid challenge kind.")),
+        };
         // The HTTP payload requires this field. Like GetString() ?? "" in the
         // desktop parser, an explicit null means an empty description; a missing
         // field or a value of another type is a changed payload, not a default.
@@ -123,6 +134,7 @@ pub fn parse_challenges(dashboard: &Value) -> Result<ChallengeSnapshot> {
             description,
             points,
             status,
+            kind,
         });
     }
 

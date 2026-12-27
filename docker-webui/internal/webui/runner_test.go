@@ -264,15 +264,60 @@ func saveRunnerCredentials(t *testing.T, x *app) {
 	}
 }
 
+func TestRunnerBlocksChallengeOptOutWithOldWorker(t *testing.T) {
+	x := integrationApp(t)
+	saveRunnerCredentials(t, x)
+	if _, err := x.db.Exec(`UPDATE user_settings SET config='{"autoChallenges":false}' WHERE user_id=1`); err != nil {
+		t.Fatal(err)
+	}
+	x.worker = filepath.Join(t.TempDir(), "old-worker")
+	if err := os.WriteFile(x.worker, []byte(`#!/bin/sh
+case "$*" in
+  --version) printf '%s\n' 'lingosbot 2.2.4' ;;
+  *--no-auto-challenges*) exit 3 ;;
+  *) printf '%s\n' '{"type":"result","success":true,"classes":[]}' ;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := x.startRun(1, "run", "", "manual"); id != 0 || !errors.Is(err, errWorkerOptOut) || runStartStatus(err) != http.StatusServiceUnavailable {
+		t.Fatalf("old worker with opt-out: id=%d, err=%v", id, err)
+	}
+	if id, err := x.startScheduledRun(1, 123); id != 0 || !errors.Is(err, errWorkerOptOut) {
+		t.Fatalf("old worker scheduled with opt-out: id=%d, err=%v", id, err)
+	}
+	id, err := x.startRun(1, "classes", "", "manual")
+	if err != nil {
+		t.Fatalf("opt-out must not block class sync: %v", err)
+	}
+	x.workers.Wait()
+	run, err := scanRun(x.db.QueryRow(`SELECT `+runColumns+` FROM runs WHERE id=?`, id))
+	if err != nil || run.Status != "completed" {
+		t.Fatalf("old worker class sync: %+v, %v", run, err)
+	}
+}
+
 func TestRunnerPersistsProgressAndExactConfiguration(t *testing.T) {
 	x := integrationApp(t)
 	saveRunnerCredentials(t, x)
+	if _, err := x.db.Exec(`UPDATE user_settings SET config='{"autoChallenges":false}' WHERE user_id=1`); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	capture := filepath.Join(dir, "config")
 	x.worker = filepath.Join(dir, "worker")
 	t.Setenv("LINGOS_USERNAME", "must-not-override")
 	t.Setenv("ADMIN_PASSWORD", "server-secret")
-	script := "#!/bin/sh\ncat > '" + capture + "'\ntest -z \"$LINGOS_USERNAME$ADMIN_PASSWORD$ENCRYPTION_KEY\" || exit 1\nprintf '%s\\n' '{\"type\":\"lesson_start\",\"lesson\":1,\"lessons_total\":2,\"class_title\":\"A\"}' '{\"type\":\"result\",\"success\":true,\"lessons_completed\":2,\"words_learned\":8}'\n"
+	script := `#!/bin/sh
+test -z "$LINGOS_USERNAME$ADMIN_PASSWORD$ENCRYPTION_KEY" || exit 1
+if [ "$*" = '--no-auto-challenges --version' ]; then
+  printf '%s\n' 'lingosbot 0.1.0'
+  exit 0
+fi
+[ "$*" = '--realtime --config-json-stdin --no-auto-challenges' ] || exit 3
+cat > '` + capture + `'
+printf '%s\n' '{"type":"lesson_start","lesson":1,"lessons_total":2,"class_title":"A"}' '{"type":"result","success":true,"lessons_completed":2,"words_learned":8}'
+`
 	if err := os.WriteFile(x.worker, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -297,6 +342,9 @@ func TestRunnerPersistsProgressAndExactConfiguration(t *testing.T) {
 		if _, ok := config[key]; !ok {
 			t.Errorf("missing Rust config field %s", key)
 		}
+	}
+	if string(config["autoChallenges"]) != "false" {
+		t.Fatalf("challenge opt-out not passed via stdin: %s", config["autoChallenges"])
 	}
 	if !strings.Contains(string(config["credentials"]), "worker-secret") {
 		t.Fatal("credentials not passed via stdin")

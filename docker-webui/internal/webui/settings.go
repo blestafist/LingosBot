@@ -21,6 +21,7 @@ type WorkerSettings struct {
 	ClassLessonCounts     map[string]int `json:"classLessonCounts"`
 	LessonPromptSafetyCap int            `json:"lessonPromptSafetyCap"`
 	ErrorsPer100Words     int            `json:"errorsPer100Words"`
+	AutoChallenges        bool           `json:"autoChallenges"`
 	AnswerDelayMinMs      int            `json:"answerDelayMinMs"`
 	AnswerDelayMaxMs      int            `json:"answerDelayMaxMs"`
 	RequestTimeoutSeconds int            `json:"requestTimeoutSeconds"`
@@ -31,6 +32,7 @@ func defaultSettings() WorkerSettings {
 	return WorkerSettings{
 		BaseURL: env("WORKER_BASE_URL", "https://lingos.pl"), StudentDashboardURL: env("WORKER_DASHBOARD_URL", "/student/dashboard"),
 		LessonCount: 1, ClassLessonCounts: map[string]int{}, LessonPromptSafetyCap: 30,
+		AutoChallenges:        true,
 		RequestTimeoutSeconds: 30, MaxRunSeconds: 900,
 	}
 }
@@ -158,11 +160,18 @@ func (x *app) userSettingsAPI(w http.ResponseWriter, r *http.Request, userID int
 	}
 	var s WorkerSettings
 	if r.Method == http.MethodPut {
-		s = defaultSettings()
-		if !decodeJSON(w, r, &s) {
+		defaults := defaultSettings()
+		body := struct {
+			WorkerSettings
+			AutoChallenges *bool `json:"autoChallenges"`
+		}{WorkerSettings: defaults}
+		if !decodeJSON(w, r, &body) {
 			return
 		}
-		defaults := defaultSettings()
+		s = body.WorkerSettings
+		if body.AutoChallenges != nil {
+			s.AutoChallenges = *body.AutoChallenges
+		}
 		if s.BaseURL != defaults.BaseURL || s.StudentDashboardURL != defaults.StudentDashboardURL {
 			apiError(w, http.StatusBadRequest, "worker endpoints are managed by the administrator")
 			return
@@ -176,7 +185,14 @@ func (x *app) userSettingsAPI(w http.ResponseWriter, r *http.Request, userID int
 		}
 		config, err := json.Marshal(s)
 		if err == nil {
-			_, err = x.db.Exec(`INSERT INTO user_settings(user_id,config) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET config=excluded.config`, userID, string(config))
+			// A legacy client's PUT must preserve an opt-out even if another save races it.
+			err = x.db.QueryRowContext(r.Context(), `INSERT INTO user_settings(user_id,config) VALUES(?,?)
+				ON CONFLICT(user_id) DO UPDATE SET config=CASE
+					WHEN ? THEN excluded.config
+					WHEN json_type(user_settings.config,'$.autoChallenges')='false'
+						THEN json_set(excluded.config,'$.autoChallenges',json('false'))
+					ELSE excluded.config END
+				RETURNING json_extract(config,'$.autoChallenges')`, userID, string(config), body.AutoChallenges != nil).Scan(&s.AutoChallenges)
 		}
 		if err != nil {
 			apiError(w, http.StatusInternalServerError, "settings storage error")

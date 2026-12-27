@@ -87,6 +87,7 @@ struct Options {
     answer_raw: Option<&'static str>,
     answer_login: bool,
     unknown_challenge: bool,
+    active_perfectionism: bool,
     legacy_switch: bool,
     empty_group: Option<u64>,
     limited_group: Option<u64>,
@@ -123,7 +124,7 @@ fn site(options: Options) -> Server {
                     "lessonLimitReached":options.limit || options.limited_group == Some(group),
                     "challenges":[
                         {"id":10,"title":"Perfekcjonizm","description":"Wykonaj 1 lekcję bez błędów","prize":20,
-                            "status":if options.unknown_challenge {"paused"} else if completed>0 {"completed"} else if joined {"in_progress"} else {"available"}},
+                            "status":if options.unknown_challenge {"paused"} else if completed>0 {"completed"} else if joined || options.active_perfectionism {"in_progress"} else {"available"}},
                         {"id":11,"title":"Trening","description":"Ćwicz","prize":5,
                             "status":if training_joined {"in_progress"} else {"available"}}
                     ]
@@ -884,6 +885,65 @@ fn scrape_all_conflicts_with_list_and_single_class_before_login() {
         assert_eq!(result["error_code"], "CONFIG_ERROR");
         assert_eq!(server.count(), 0);
     }
+}
+
+#[test]
+fn auto_challenges_false_skips_joins_and_still_respects_active_perfectionism() {
+    let server = site(Options::default());
+    let config = TempConfig::new(&server.base, json!({"autoChallenges": false}));
+    let (output, result) = run(&config);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(result["success"], true);
+    assert_eq!(result["lessons_completed"], 2);
+    assert_eq!(count(&server, "/student/challenges"), 0);
+    for snapshot in result["challenge_snapshots"].as_array().unwrap() {
+        assert_eq!(snapshot["in_progress"], 0);
+        assert_eq!(snapshot["active_id"], Value::Null);
+        assert_eq!(
+            snapshot["available"].as_u64().unwrap() + snapshot["completed"].as_u64().unwrap(),
+            2
+        );
+    }
+
+    let server = site(Options {
+        active_perfectionism: true,
+        ..Options::default()
+    });
+    let config = TempConfig::new(
+        &server.base,
+        json!({"autoChallenges": false, "errorsPer100Words": 100}),
+    );
+    let (output, result) = run(&config);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(result["success"], true);
+    assert_eq!(result["lessons_completed"], 2);
+    assert_eq!(result["errors_made"], 0);
+    assert_eq!(count(&server, "/student/challenges"), 0);
+}
+
+#[test]
+fn no_auto_challenges_flag_overrides_json_and_skips_joins() {
+    let server = site(Options::default());
+    let config = TempConfig::new(&server.base, json!({"autoChallenges": true}));
+    let output = command()
+        .args(["--no-auto-challenges", "--json", "--config"])
+        .arg(&config.0)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["lessons_completed"], 2);
+    assert_eq!(count(&server, "/student/challenges"), 0);
 }
 
 #[test]

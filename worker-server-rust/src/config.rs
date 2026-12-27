@@ -77,6 +77,10 @@ pub struct Cli {
     #[arg(long = "errors-per100-words")]
     pub errors_per100_words: Option<u8>,
 
+    /// Never join a new challenge, even if the config enables automatic joins.
+    #[arg(long)]
+    pub no_auto_challenges: bool,
+
     /// Minimum answer delay in milliseconds (0..=60000).
     #[arg(long)]
     pub delay_min_ms: Option<u64>,
@@ -106,6 +110,7 @@ impl fmt::Debug for Cli {
             .field("scrape_all", &self.scrape_all)
             .field("lessons", &self.lessons)
             .field("errors_per100_words", &self.errors_per100_words)
+            .field("no_auto_challenges", &self.no_auto_challenges)
             .field("delay_min_ms", &self.delay_min_ms)
             .field("delay_max_ms", &self.delay_max_ms)
             .field("timeout_seconds", &self.timeout_seconds)
@@ -125,6 +130,7 @@ pub struct Config {
     pub class_lesson_counts: BTreeMap<String, u32>,
     pub lesson_prompt_safety_cap: usize,
     pub errors_per100_words: u8,
+    pub auto_challenges: bool,
     pub answer_delay_min_ms: u64,
     pub answer_delay_max_ms: u64,
     pub request_timeout_seconds: u64,
@@ -138,6 +144,7 @@ impl fmt::Debug for Config {
             .field("lesson_count", &self.lesson_count)
             .field("lesson_prompt_safety_cap", &self.lesson_prompt_safety_cap)
             .field("errors_per100_words", &self.errors_per100_words)
+            .field("auto_challenges", &self.auto_challenges)
             .field("answer_delay_min_ms", &self.answer_delay_min_ms)
             .field("answer_delay_max_ms", &self.answer_delay_max_ms)
             .field("request_timeout_seconds", &self.request_timeout_seconds)
@@ -157,6 +164,7 @@ impl Default for Config {
             class_lesson_counts: BTreeMap::new(),
             lesson_prompt_safety_cap: 30,
             errors_per100_words: 0,
+            auto_challenges: true,
             answer_delay_min_ms: 0,
             answer_delay_max_ms: 0,
             request_timeout_seconds: 30,
@@ -186,6 +194,8 @@ struct FileConfig {
     lesson_prompt_safety_cap: Option<usize>,
     #[serde(alias = "errors_per100_words")]
     errors_per100_words: Option<u8>,
+    #[serde(alias = "auto_challenges")]
+    auto_challenges: Option<bool>,
     #[serde(alias = "answer_delay_min_ms")]
     answer_delay_min_ms: Option<u64>,
     #[serde(alias = "answer_delay_max_ms")]
@@ -312,6 +322,8 @@ impl Cli {
                 .errors_per100_words
                 .or(file.errors_per100_words)
                 .unwrap_or(defaults.errors_per100_words),
+            auto_challenges: !self.no_auto_challenges
+                && file.auto_challenges.unwrap_or(defaults.auto_challenges),
             answer_delay_min_ms,
             answer_delay_max_ms,
             request_timeout_seconds: self

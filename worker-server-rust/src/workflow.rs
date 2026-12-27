@@ -748,7 +748,8 @@ fn ensure_challenge(
     group_id: i64,
     stats: &mut RunStats,
 ) -> Result<bool> {
-    if dashboard.challenges.active().is_none()
+    if config.auto_challenges
+        && dashboard.challenges.active().is_none()
         && let Some(best) = dashboard.challenges.best_available()
     {
         let id = best.id;

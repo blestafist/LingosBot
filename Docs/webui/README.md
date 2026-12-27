@@ -110,7 +110,7 @@ For a fresh installation, download [`compose.yaml`](../../docker-webui/compose.y
    ADMIN_PASSWORD=choose-a-long-unique-password
    ENCRYPTION_KEY=paste-the-key-from-step-1
    COOKIE_SECURE=0
-   RELEASE_VERSION=v2.2.4
+   RELEASE_VERSION=v2.3.0
    ```
 
    Use `COOKIE_SECURE=0` only when you open the site at `http://127.0.0.1`. Behind HTTPS, use `1`.
@@ -136,10 +136,10 @@ For a fresh installation, download [`compose.yaml`](../../docker-webui/compose.y
 4. Pull the new image before stopping anything. If the package is private, use `docker login ghcr.io` with a GitHub account that has package access and a personal access token (classic) with `read:packages`. Use `--password-stdin`; don't put the token in `.env`.
 
    ```sh
-   RELEASE_VERSION=v2.2.4 docker compose pull webui
+   RELEASE_VERSION=v2.3.0 docker compose pull webui
    ```
 
-5. Wait for the active task to finish and choose a time without imminent scheduled runs. Avoid starting new tasks while switching. Set `RELEASE_VERSION=v2.2.4` in `.env` (or the tag you just pulled), then recreate only WebUI:
+5. Wait for the active task to finish and choose a time without imminent scheduled runs. Avoid starting new tasks while switching. Set `RELEASE_VERSION=v2.3.0` in `.env` (or the tag you just pulled), then recreate only WebUI:
 
    ```sh
    docker compose up -d --no-deps --pull never webui

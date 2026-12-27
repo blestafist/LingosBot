@@ -70,6 +70,7 @@ fn defaults_are_safe_and_require_explicit_credentials() {
     assert!(config.class_lesson_counts.is_empty());
     assert_eq!(config.lesson_prompt_safety_cap, 30);
     assert_eq!(config.errors_per100_words, 0);
+    assert!(config.auto_challenges);
     assert_eq!(config.answer_delay_min_ms, 0);
     assert_eq!(config.answer_delay_max_ms, 0);
     assert_eq!(config.request_timeout_seconds, 30);
@@ -540,6 +541,7 @@ fn snake_case_aliases_cover_all_settings() {
         "student_dashboard_url": "/student/../student/dashboard",
         "lesson_count": 4, "class_lesson_counts": {"class": 5},
         "lesson_prompt_safety_cap": 40, "errors_per100_words": 2,
+        "auto_challenges": false,
         "answer_delay_min_ms": 10, "answer_delay_max_ms": 20,
         "request_timeout_seconds": 40, "max_run_seconds": 400
     }))
@@ -553,6 +555,7 @@ fn snake_case_aliases_cover_all_settings() {
     assert_eq!(config.class_lesson_counts["class"], 5);
     assert_eq!(config.lesson_prompt_safety_cap, 40);
     assert_eq!(config.errors_per100_words, 2);
+    assert!(!config.auto_challenges);
     assert_eq!(config.answer_delay_min_ms, 10);
     assert_eq!(config.answer_delay_max_ms, 20);
     assert_eq!(config.request_timeout_seconds, 40);

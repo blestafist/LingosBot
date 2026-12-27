@@ -75,6 +75,29 @@ fn desktop_semantic_matching_cases() {
 }
 
 #[test]
+fn new_format_kind_identifies_perfectionism_without_matching_text() {
+    for kind in ["perfect", " PERFECT "] {
+        let snapshot = parse_challenges(&json!({"challenges": [{
+            "id": 216, "kind": kind, "title": "Nowa nazwa", "description": "Opis",
+            "prize": 5, "target": 1, "activeTo": "2026-12-31T23:59:59+01:00",
+            "status": "in_progress", "progress": 0, "finishedAt": null
+        }]}))
+        .unwrap();
+        assert!(snapshot.active_perfectionism().is_some(), "{kind}");
+    }
+    // A present kind must still be a nonempty string.
+    for kind in [json!(1), json!(""), json!("   "), json!(true)] {
+        assert!(
+            parse_challenges(&json!({"challenges": [{
+                "id": 1, "title": "Trening", "description": "", "prize": 5,
+                "status": "available", "kind": kind
+            }]}))
+            .is_err()
+        );
+    }
+}
+
+#[test]
 fn title_is_sufficient_but_description_only_requires_the_condition() {
     assert!(is_perfectionism("Perfekcjonizm", ""));
     assert!(!is_perfectionism("Trening", "Perfekcjonizm"));

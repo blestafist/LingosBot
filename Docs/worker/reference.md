@@ -102,6 +102,7 @@ Main JSON parameters:
 | `lessonCount` | `1` | Lessons per class, 1–10000 |
 | `classLessonCounts` | `{}` | Overrides keyed by `group:ID`; `0` skips the class |
 | `errorsPer100Words` | `0` | Probability of an intentional mistake, 0–100%; disabled for Perfekcjonizm |
+| `autoChallenges` | `true` | Automatically join the best available challenge; `false` never joins, but an already active Perfekcjonizm is still respected |
 | `answerDelayMinMs` / `answerDelayMaxMs` | `0` / `0` | Delay range before an answer, 0–60000 ms; `0` disables waiting |
 | `lessonPromptSafetyCap` | `30` | Cap on exercises per lesson, 1–10000 |
 | `requestTimeoutSeconds` | `30` | Request timeout, 1–300 seconds |
@@ -109,7 +110,7 @@ Main JSON parameters:
 
 For example, `"classLessonCounts": {"group:12345": 2, "group:67890": 0}` runs two lessons in the first class and skips the second. Other classes use `lessonCount`. Legacy keys by class name are supported only if the name is unambiguous. The total budget is at most 10000 lessons.
 
-Extra CLI overrides: `--lessons`, `--errors-per100-words` (0–100), `--delay-min-ms`, `--delay-max-ms`, `--timeout-seconds`, `--max-run-seconds`. See `--help` for the full list.
+Extra CLI overrides: `--lessons`, `--errors-per100-words` (0–100), `--no-auto-challenges`, `--delay-min-ms`, `--delay-max-ms`, `--timeout-seconds`, `--max-run-seconds`. `--no-auto-challenges` disables automatic joins even when `autoChallenges` is `true` in the config. See `--help` for the full list.
 
 If an old config sets delays, they are kept. To disable them without editing the file, add `--delay-min-ms 0 --delay-max-ms 0`. Speed is bounded by Lingos response latency. Cards are never sent in parallel, and HTTP 429 stops the run without a retry. To add delays, use for example `--delay-min-ms 800 --delay-max-ms 1800`.
 
